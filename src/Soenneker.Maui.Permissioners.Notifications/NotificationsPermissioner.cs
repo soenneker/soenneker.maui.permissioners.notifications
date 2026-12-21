@@ -58,20 +58,7 @@ public sealed class NotificationsPermissioner : INotificationsPermissioner
             if (await Has(cancellationToken).ConfigureAwait(false))
                 return true;
 #if ANDROID || IOS
-            return await MainThread.InvokeOnMainThreadAsync(async () =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-#if ANDROID
-                if (System.OperatingSystem.IsAndroidVersionAtLeast(33))
-                    await Permissions.RequestAsync<Permissions.PostNotifications>();
-#elif IOS
-                var result = await UNUserNotificationCenter.Current.RequestAuthorizationAsync(
-                    UNAuthorizationOptions.Alert | UNAuthorizationOptions.Badge | UNAuthorizationOptions.Sound);
-                if (result.Item2 is not null)
-                    throw new NSErrorException(result.Item2);
-#endif
-                return await Has().ConfigureAwait(false);
-            }).ConfigureAwait(false);
+            return await Prompt(cancellationToken).ConfigureAwait(false);
 #else
             return false;
 #endif
@@ -81,4 +68,22 @@ public sealed class NotificationsPermissioner : INotificationsPermissioner
             lease.Dispose();
         }
     }
+
+#if ANDROID || IOS
+    private Task<bool> Prompt(CancellationToken cancellationToken) =>
+        MainThread.InvokeOnMainThreadAsync(async () =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+#if ANDROID
+            if (System.OperatingSystem.IsAndroidVersionAtLeast(33))
+                await Permissions.RequestAsync<Permissions.PostNotifications>();
+#elif IOS
+            var result = await UNUserNotificationCenter.Current.RequestAuthorizationAsync(
+                UNAuthorizationOptions.Alert | UNAuthorizationOptions.Badge | UNAuthorizationOptions.Sound);
+            if (result.Item2 is not null)
+                throw new NSErrorException(result.Item2);
+#endif
+            return await Has().ConfigureAwait(false);
+        });
+#endif
 }
